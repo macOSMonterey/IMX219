@@ -151,7 +151,13 @@ INDEX_PAGE = """<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  >
+  <meta name="theme-color" content="#0b0f14">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>IMX219 实时画面</title>
   <style>
     :root { color-scheme: dark; }
@@ -164,6 +170,8 @@ INDEX_PAGE = """<!doctype html>
       background: #0b0f14;
       color: #dce5ee;
       font-family: system-ui, sans-serif;
+      -webkit-text-size-adjust: 100%;
+      overscroll-behavior: none;
     }
     main {
       width: min(100vw, 1400px);
@@ -187,6 +195,8 @@ INDEX_PAGE = """<!doctype html>
       font: inherit;
       font-size: 0.9rem;
       cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
     button:hover { background: #25374a; border-color: #5d7891; }
     button:focus-visible { outline: 2px solid #61d095; outline-offset: 2px; }
@@ -204,6 +214,9 @@ INDEX_PAGE = """<!doctype html>
       width: 100%;
       max-height: calc(100vh - 110px);
       object-fit: contain;
+      user-select: none;
+      -webkit-user-drag: none;
+      -webkit-touch-callout: none;
     }
     .video-controls {
       position: absolute;
@@ -218,6 +231,7 @@ INDEX_PAGE = """<!doctype html>
       border-radius: 999px;
       background: rgba(9, 14, 19, 0.56);
       box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
+      -webkit-backdrop-filter: blur(10px);
       backdrop-filter: blur(10px);
       opacity: 0;
       transform: translateY(7px);
@@ -226,7 +240,7 @@ INDEX_PAGE = """<!doctype html>
     }
     .video-frame:hover .video-controls,
     .video-frame:focus-within .video-controls,
-    .video-frame:fullscreen .video-controls,
+    .video-frame.is-native-fullscreen .video-controls,
     .video-frame.is-pseudo-fullscreen .video-controls {
       opacity: 1;
       transform: translateY(0);
@@ -259,11 +273,11 @@ INDEX_PAGE = """<!doctype html>
       stroke-linejoin: round;
     }
     .action-exit { display: none; }
-    .video-frame:fullscreen .action-settings,
+    .video-frame.is-native-fullscreen .action-settings,
     .video-frame.is-pseudo-fullscreen .action-settings,
-    .video-frame:fullscreen #fullscreen-button,
+    .video-frame.is-native-fullscreen #fullscreen-button,
     .video-frame.is-pseudo-fullscreen #fullscreen-button { display: none; }
-    .video-frame:fullscreen .action-exit,
+    .video-frame.is-native-fullscreen .action-exit,
     .video-frame.is-pseudo-fullscreen .action-exit { display: grid; }
     .settings-backdrop {
       position: fixed;
@@ -284,8 +298,13 @@ INDEX_PAGE = """<!doctype html>
       right: 0;
       z-index: 21;
       width: min(410px, calc(100vw - 24px));
+      height: 100vh;
       height: 100dvh;
-      padding: 22px;
+      padding:
+        calc(22px + env(safe-area-inset-top))
+        calc(22px + env(safe-area-inset-right))
+        calc(22px + env(safe-area-inset-bottom))
+        calc(22px + env(safe-area-inset-left));
       overflow-y: auto;
       background: #111923;
       border-left: 1px solid #2b3a4b;
@@ -369,10 +388,11 @@ INDEX_PAGE = """<!doctype html>
     }
     .settings-status.error { color: #ff9999; }
     .settings-status.success { color: #61d095; }
-    .video-frame:fullscreen,
+    .video-frame.is-native-fullscreen,
     .video-frame.is-pseudo-fullscreen {
       width: 100vw;
       height: 100vh;
+      height: 100dvh;
       border: 0;
       border-radius: 0;
       box-shadow: none;
@@ -383,19 +403,21 @@ INDEX_PAGE = """<!doctype html>
       inset: 0;
       z-index: 1000;
     }
-    .video-frame:fullscreen img,
+    .video-frame.is-native-fullscreen img,
     .video-frame.is-pseudo-fullscreen img {
       width: 100%;
       height: 100%;
       max-height: none;
       object-fit: contain;
     }
+    .video-frame.is-native-fullscreen .video-controls,
+    .video-frame.is-pseudo-fullscreen .video-controls {
+      right: calc(12px + env(safe-area-inset-right));
+      bottom: calc(12px + env(safe-area-inset-bottom));
+    }
     body.pseudo-fullscreen { overflow: hidden; }
     @media (hover: none) {
       .video-controls { opacity: 1; transform: translateY(0); }
-    }
-    @media (max-width: 540px) {
-      .status { display: none; }
     }
   </style>
 </head>
@@ -406,7 +428,11 @@ INDEX_PAGE = """<!doctype html>
       <span class="status">局域网实时流</span>
     </header>
     <div class="video-frame" id="video-frame">
-      <img src="/stream.mjpg" alt="IMX219 摄像头实时画面">
+      <img
+        id="stream-image"
+        src="/snapshot.jpg"
+        alt="IMX219 摄像头实时画面"
+      >
       <div class="video-controls">
         <button
           class="control-button action-settings"
@@ -538,6 +564,8 @@ INDEX_PAGE = """<!doctype html>
   </aside>
   <script>
     const videoFrame = document.querySelector("#video-frame");
+    const streamImage = document.querySelector("#stream-image");
+    const streamStatus = document.querySelector(".status");
     const enterButton = document.querySelector("#fullscreen-button");
     const exitButton = document.querySelector("#exit-fullscreen-button");
     const settingsButton = document.querySelector("#settings-button");
@@ -554,11 +582,28 @@ INDEX_PAGE = """<!doctype html>
     const qualityOutput = document.querySelector("#quality-output");
     const overlayInput = document.querySelector("#setting-overlay");
     const applyButton = document.querySelector("#apply-settings");
+    const isIOS =
+      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const forceSnapshotMode =
+      new URLSearchParams(window.location.search).get("mode") === "snapshot";
+    const useSnapshotMode = isIOS || forceSnapshotMode;
     let pseudoFullscreen = false;
     let settingsOpen = false;
 
+    function currentFullscreenElement() {
+      return (
+        document.fullscreenElement ||
+        document.webkitCurrentFullScreenElement ||
+        document.webkitFullscreenElement ||
+        null
+      );
+    }
+
     function updateFullscreenButton() {
-      const active = document.fullscreenElement === videoFrame || pseudoFullscreen;
+      const nativeFullscreen = currentFullscreenElement() === videoFrame;
+      const active = nativeFullscreen || pseudoFullscreen;
+      videoFrame.classList.toggle("is-native-fullscreen", nativeFullscreen);
       enterButton.setAttribute("aria-pressed", String(active));
     }
 
@@ -570,9 +615,13 @@ INDEX_PAGE = """<!doctype html>
     }
 
     async function enterFullscreen() {
-      if (videoFrame.requestFullscreen) {
+      const requestFullscreen =
+        videoFrame.requestFullscreen ||
+        videoFrame.webkitRequestFullscreen ||
+        videoFrame.webkitRequestFullScreen;
+      if (requestFullscreen) {
         try {
-          await videoFrame.requestFullscreen();
+          await requestFullscreen.call(videoFrame);
           return;
         } catch (error) {
           console.warn("原生全屏不可用，使用网页全屏模式", error);
@@ -582,11 +631,57 @@ INDEX_PAGE = """<!doctype html>
     }
 
     async function exitFullscreen() {
-      if (document.fullscreenElement && document.exitFullscreen) {
-        await document.exitFullscreen();
+      const exitNativeFullscreen =
+        document.exitFullscreen ||
+        document.webkitExitFullscreen ||
+        document.webkitCancelFullScreen;
+      if (currentFullscreenElement() && exitNativeFullscreen) {
+        await exitNativeFullscreen.call(document);
       }
       if (pseudoFullscreen) {
         setPseudoFullscreen(false);
+      }
+    }
+
+    function wait(milliseconds) {
+      return new Promise((resolve) => setTimeout(resolve, milliseconds));
+    }
+
+    async function startSnapshotMode() {
+      let previousUrl = null;
+      streamStatus.textContent = "iOS 兼容模式";
+      while (true) {
+        if (document.hidden) {
+          await wait(600);
+          continue;
+        }
+        try {
+          const response = await fetch(
+            `/snapshot.jpg?t=${Date.now()}`,
+            { cache: "no-store" }
+          );
+          if (!response.ok) {
+            throw new Error(`快照请求失败（HTTP ${response.status}）`);
+          }
+          const blob = await response.blob();
+          const nextUrl = URL.createObjectURL(blob);
+          await new Promise((resolve, reject) => {
+            streamImage.onload = resolve;
+            streamImage.onerror = () => reject(new Error("画面解码失败"));
+            streamImage.src = nextUrl;
+          });
+          streamImage.onload = null;
+          streamImage.onerror = null;
+          if (previousUrl) {
+            URL.revokeObjectURL(previousUrl);
+          }
+          previousUrl = nextUrl;
+          await wait(120);
+        } catch (error) {
+          console.warn(error);
+          streamStatus.textContent = "正在等待摄像头画面";
+          await wait(1000);
+        }
       }
     }
 
@@ -668,7 +763,7 @@ INDEX_PAGE = """<!doctype html>
     }
 
     enterButton.addEventListener("click", async () => {
-      if (document.fullscreenElement === videoFrame || pseudoFullscreen) {
+      if (currentFullscreenElement() === videoFrame || pseudoFullscreen) {
         await exitFullscreen();
       } else {
         await enterFullscreen();
@@ -724,6 +819,7 @@ INDEX_PAGE = """<!doctype html>
     });
 
     document.addEventListener("fullscreenchange", updateFullscreenButton);
+    document.addEventListener("webkitfullscreenchange", updateFullscreenButton);
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") {
         return;
@@ -734,6 +830,12 @@ INDEX_PAGE = """<!doctype html>
         setPseudoFullscreen(false);
       }
     });
+
+    if (useSnapshotMode) {
+      startSnapshotMode();
+    } else {
+      streamImage.src = "/stream.mjpg";
+    }
   </script>
 </body>
 </html>
