@@ -2,6 +2,7 @@
 
 这个项目使用 Raspberry Pi 的 Picamera2 采集 IMX219 画面，支持：
 
+- 双击桌面图标启动的 Tkinter 桌面 App
 - 在树莓派本地通过 OpenCV 窗口实时显示
 - 在同一局域网的电脑、平板或手机上通过浏览器查看实时画面
 - 通过 SSH 以无桌面模式启动局域网视频流
@@ -20,7 +21,7 @@
 
 ```bash
 sudo apt update
-sudo apt install -y python3-picamera2 python3-opencv
+sudo apt install -y python3-tk python3-picamera2 python3-opencv python3-pil.imagetk
 ```
 
 建议直接用系统 Python 运行，因为 Raspberry Pi OS 的 Picamera2 由 apt 包提供：
@@ -36,6 +37,29 @@ sudo apt install -y python3-picamera2 python3-opencv
 source .venv/bin/activate
 python camera_preview.py
 ```
+
+## 桌面 App 一键启动
+
+项目提供两个原生 Linux ELF 可执行文件，必须按设备架构选择：
+
+```bash
+# x86_64 电脑
+./IMX219-Camera-x86_64
+
+# ARM64 树莓派
+./IMX219-Camera-aarch64
+```
+
+`aarch64` 版本不能运行在 x86_64 电脑，`x86_64` 版本也不能运行在树莓派。
+双击桌面的 **IMX219 Camera** 图标或对应的可执行文件即可启动。应用会自动：
+
+- 连接 IMX219 摄像头并显示实时画面
+- 启动局域网网页预览服务
+- 提供分辨率、帧率、旋转、镜像、JPEG 画质设置
+- 提供全屏、拍照、打开网页和停止/启动按钮
+
+两个文件都是原生 ELF 启动程序，应用代码已嵌入文件。Tkinter、Picamera2 和
+OpenCV 属于系统运行库，仍需通过上面的 `apt` 命令安装。
 
 ## 本地窗口显示
 

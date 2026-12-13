@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=IMX219 Camera
+Comment=启动 IMX219 摄像头预览
+Exec=/home/matebook/桌面/IMX219/IMX219-Camera-x86_64
+Path=/home/matebook/桌面/IMX219
+Icon=/home/matebook/桌面/IMX219/imx219-camera.svg
+TryExec=/home/matebook/桌面/IMX219/IMX219-Camera-x86_64
+Terminal=false
+Categories=AudioVideo;
+StartupNotify=true
